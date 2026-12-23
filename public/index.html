@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07131f">
+<title>Steal An Egg Radar — V1</title>
+<style>
+:root{color-scheme:dark;--bg:#07131f;--panel:#102334;--line:#244258;--text:#edf7ff;--muted:#9bb2c4;--green:#57e39a;--blue:#70c8ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -20%,#17405a 0,#07131f 48%);color:var(--text);font:16px system-ui,Arial,sans-serif}
+main{max-width:980px;margin:auto;padding:22px 15px 48px}.top{display:flex;align-items:center;gap:14px}.logo{width:54px;height:54px;border:1px solid #347a67;border-radius:16px;display:grid;place-items:center;font-size:28px;background:#102e2a}
+h1{font-size:clamp(22px,5vw,34px);margin:0}p{color:var(--muted);margin:5px 0}.tag{display:inline-block;color:var(--green);font-size:12px;border:1px solid #28644b;padding:4px 9px;border-radius:20px;margin-top:5px}
+.panel{background:linear-gradient(145deg,#102638,#0c1c2a);border:1px solid var(--line);border-radius:18px;padding:17px;margin-top:18px;box-shadow:0 12px 35px #0003}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#091a27;border:1px solid #1e3b50;border-radius:13px;padding:13px}.stat b{display:block;font-size:24px;color:var(--green)}.stat span{font-size:12px;color:var(--muted)}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}button,select{background:#17384c;color:var(--text);border:1px solid #376078;border-radius:11px;padding:11px 14px;font:inherit}button{cursor:pointer}button.primary{background:#16744c;border-color:#299c6b;font-weight:700}button:disabled{opacity:.5;cursor:wait}
+.status{margin-top:13px;padding:12px;border-radius:11px;background:#0a1a27;color:var(--muted);font-size:14px;overflow-wrap:anywhere}.status.error{border:1px solid #8a4c4c;color:#ffc2c2}.status.ok{border:1px solid #28644b;color:#b9f5d2}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #244052}th{color:var(--muted);font-weight:600}td strong{color:var(--green)}.join{display:inline-block;color:#a8ddff;text-decoration:none;border:1px solid #376078;border-radius:9px;padding:7px 10px}.join:hover{background:#17384c}
+.note{font-size:12px;line-height:1.55;color:var(--muted)}.empty{text-align:center;padding:25px;color:var(--muted)}
+@media(max-width:600px){main{padding:16px 11px}.stats{gap:7px}.stat{padding:10px}.stat b{font-size:20px}table{font-size:12px}th,td{padding:10px 5px}.hide-mobile{display:none}}
+</style>
+</head>
+<body>
+<main>
+ <header class="top"><div class="logo">🥚</div><div><h1>STEAL AN EGG RADAR</h1><p>Recherche de serveurs publics Roblox</p><span class="tag">VERSION 1.0 · BÊTA</span></div></header>
+ <section class="panel">
+  <div class="stats">
+   <div class="stat"><b id="count">—</b><span>Serveurs chargés</span></div>
+   <div class="stat"><b id="players">—</b><span>Joueurs affichés</span></div>
+   <div class="stat"><b id="best">—</b><span>Places libres max.</span></div>
+  </div>
+  <div class="controls">
+   <button class="primary" id="scan">⟳ Scanner les serveurs</button>
+   <button id="more" disabled>Charger plus</button>
+   <select id="sort" aria-label="Trier les serveurs"><option value="low">Moins remplis d'abord</option><option value="high">Plus remplis d'abord</option><option value="free">Plus de places libres</option></select>
+  </div>
+  <div id="status" class="status">Prêt à scanner. Connexion via passerelle sécurisée vers les informations publiques Roblox.</div>
+  <div style="overflow-x:auto">
+   <table><thead><tr><th>#</th><th>Serveur</th><th>Joueurs</th><th class="hide-mobile">Places libres</th><th>Rejoindre</th></tr></thead><tbody id="rows"><tr><td colspan="5" class="empty">Clique sur « Scanner les serveurs ».</td></tr></tbody></table>
+  </div>
+ </section>
+ <section class="panel">
+  <b>Ce que fait la V1</b>
+  <p class="note">Cette version lit la liste publique des serveurs et affiche leur occupation. Elle ne voit pas les œufs présents dans un serveur : Roblox ne publie pas cette donnée dans cette API. Le classement actuel sert donc à repérer les serveurs moins remplis, pas les plus gros œufs.</p>
+  <p class="note">Si le navigateur bloque la requête (CORS), si Roblox limite les demandes ou si l'API change, le scan peut échouer. Aucun mot de passe ni cookie Roblox n'est demandé. N'en communique jamais à un outil tiers.</p>
+  <p class="note">Jeu ciblé : Steal An Egg · Place ID 107778070777162.</p>
+ </section>
+</main>
+<script>
+const PLACE_ID="107778070777162";
+let servers=[], cursor=null, busy=false;
+const $=id=>document.getElementById(id);
+function setStatus(msg,kind=""){ $("status").className="status "+kind; $("status").textContent=msg; }
+function update(){
+ const sorted=[...servers].sort((a,b)=>{
+  if($("sort").value==="high") return b.playing-a.playing;
+  if($("sort").value==="free") return (b.maxPlayers-b.playing)-(a.maxPlayers-a.playing);
+  return a.playing-b.playing;
+ });
+ $("count").textContent=servers.length;
+ $("players").textContent=servers.reduce((n,s)=>n+s.playing,0);
+ $("best").textContent=servers.length?Math.max(...servers.map(s=>s.maxPlayers-s.playing)):"—";
+ $("rows").innerHTML=sorted.length?sorted.map((s,i)=>`<tr><td>${i+1}</td><td>Serveur ${i+1}</td><td><strong>${s.playing}/${s.maxPlayers}</strong></td><td class="hide-mobile">${s.maxPlayers-s.playing}</td><td><a class="join" href="https://www.roblox.com/games/start?placeId=${PLACE_ID}&gameInstanceId=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Rejoindre ↗</a></td></tr>`).join(""):'<tr><td colspan="5" class="empty">Aucun serveur chargé.</td></tr>';
+}
+async function scan(reset=true){
+ if(busy)return; busy=true; $("scan").disabled=true;
+ if(reset){servers=[];cursor=null;update();}
+ setStatus("Connexion à la liste publique Roblox…");
+ try{
+  const params=new URLSearchParams({sortOrder:"Asc",limit:"100",excludeFullGames:"false"});
+  if(cursor)params.set("cursor",cursor);
+  const url=`/api/servers?${params.toString()}`;
+  const response=await fetch(url,{headers:{"Accept":"application/json"}});
+  if(!response.ok)throw new Error(`Roblox a répondu ${response.status}. Réessaie plus tard.`);
+  const data=await response.json();
+  if(!Array.isArray(data.data))throw new Error("Réponse Roblox inattendue.");
+  const known=new Set(servers.map(s=>s.id));
+  for(const s of data.data){if(s.id&&!known.has(s.id)){servers.push({id:s.id,playing:Number(s.playing)||0,maxPlayers:Number(s.maxPlayers)||0});known.add(s.id);}}
+  cursor=data.nextPageCursor||null;
+  update();
+  $("more").disabled=!cursor;
+  setStatus(`${servers.length} serveur(s) chargé(s). ${cursor?"Tu peux charger la page suivante.":"Fin des résultats disponibles."}`,"ok");
+ }catch(e){
+  setStatus("Scan impossible : "+e.message+" Vérifie que le site est bien hébergé avec sa passerelle serveur.","error");
+  $("more").disabled=true;
+ }finally{busy=false;$("scan").disabled=false;}
+}
+$("scan").addEventListener("click",()=>scan(true));
+$("more").addEventListener("click",()=>scan(false));
+$("sort").addEventListener("change",update);
+</script>
+</body></html>
